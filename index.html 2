@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PZEM-017 Ocean Dashboard - Grafis</title>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/paho-mqtt/1.0.1/mqttws31.min.js" type="text/javascript"></script>
+    
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Kosugi+Maru&family=Orbitron:wght@700&display=swap" rel="stylesheet">
+
+    <style>
+        /* Palet Warna Ocean */
+        :root {
+            --sea-blue: #0077b6;    /* Dark Ocean Blue (Primary) */
+            --wave-teal: #00b4d8;   /* Light Wave Teal (Secondary) */
+            --sand-accent: #caf0f8; /* Very Light Blue/Sand (Accent) */
+            --dark-text: #03045e;   /* Deep Navy for text */
+            --glass-bg: rgba(255, 255, 255, 0.9);
+        }
+
+        body {
+            /* Background Gradient: Dari biru tua ke biru muda */
+            background: linear-gradient(135deg, #48cae4 0%, #0077b6 100%); 
+            background-attachment: fixed;
+            font-family: 'Kosugi Maru', sans-serif;
+            margin: 0;
+            padding: 20px;
+            min-height: 100vh;
+            color: var(--dark-text);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            overflow-x: hidden;
+        }
+
+        /* Latar Belakang Pola Gelombang/Air Halus */
+        body::before {
+            content: "";
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            /* Pola titik atau gelombang sederhana */
+            background-image:
+                radial-gradient(var(--sand-accent) 1px, transparent 0),
+                radial-gradient(var(--sand-accent) 1px, transparent 0);
+            background-size: 30px 30px;
+            background-position: 0 0, 15px 15px;
+            opacity: 0.3;
+            z-index: -1;
+        }
+
+        /* Header Area */
+        header {
+            text-align: center;
+            margin-bottom: 30px;
+            background: var(--glass-bg);
+            padding: 15px 50px;
+            border-radius: 50px;
+            /* Shadow dengan warna biru */
+            box-shadow: 0 10px 30px rgba(0, 119, 182, 0.4);
+            border: 4px solid var(--wave-teal);
+        }
+
+        h1 {
+            font-family: 'Fredoka One', cursive;
+            color: var(--sea-blue);
+            margin: 0;
+            font-size: 2.5rem;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            -webkit-text-stroke: 1px var(--sand-accent);
+        }
+
+        .subtitle {
+            font-size: 0.9rem;
+            color: var(--dark-text);
+            margin-top: 5px;
+            font-weight: bold;
+        }
+
+        /* Status Badge */
+        #status {
+            font-weight: bold;
+            padding: 8px 20px;
+            border-radius: 20px;
+            margin-bottom: 30px;
+            background: var(--sand-accent);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+            transition: all 0.3s ease;
+        }
+        .status-connected { color: #2ecc71; border: 2px solid #2ecc71; }
+        .status-disconnected { color: #e74c3c; border: 2px solid #e74c3c; }
+
+        /* Layout Utama */
+        .main-container {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 20px;
+            width: 100%;
+            max-width: 1200px;
+        }
+
+        /* Dashboard Grid */
+        .dashboard {
+            flex-grow: 1;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 25px;
+            width: 100%;
+        }
+
+        /* Card Style - Glassy Ocean */
+        .card {
+            background: var(--glass-bg);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            border: 2px solid var(--sand-accent);
+            padding: 20px;
+            position: relative;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+            transition: transform 0.3s ease-out;
+            overflow: hidden;
+            min-height: 250px; 
+            display: flex;
+            flex-direction: column;
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 15px 35px rgba(0, 119, 182, 0.2);
+        }
+
+        /* Chart Area */
+        .chart-container {
+            flex-grow: 1;
+            position: relative;
+            min-height: 180px; 
+        }
+
+        /* Header Card */
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #ddd;
+            padding-bottom: 10px;
+            margin-bottom: 15px;
+        }
+
+        .card-label {
+            font-size: 1.1rem;
+            font-weight: 900;
+            color: var(--dark-text);
+            text-transform: uppercase;
+        }
+
+        /* Icon Circle */
+        .icon-circle {
+            width: 40px; height: 40px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            color: white;
+            font-family: 'Fredoka One';
+            /* Efek sedikit transparansi kaca */
+            background: rgba(0, 119, 182, 0.8);
+        }
+
+        /* Value Display di sudut grafik */
+        .value-container {
+            text-align: right;
+            position: absolute;
+            top: 25px;
+            right: 25px;
+            background: rgba(255, 255, 255, 0.7);
+            padding: 5px 10px;
+            border-radius: 10px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+            z-index: 5;
+        }
+
+        .value-display {
+            font-family: 'Orbitron', monospace;
+            font-size: 1.8rem;
+            font-weight: 700;
+            line-height: 1;
+        }
+
+        .unit-display {
+            font-size: 0.9rem;
+            color: var(--sea-blue);
+            font-family: 'Fredoka One', cursive;
+            margin-left: 5px;
+        }
+
+        /* Warna Khusus Ocean untuk setiap metrik */
+        .bg-volt { background: #0077b6; }     /* Deep Blue */
+        .bg-amp { background: #00b4d8; }      /* Bright Teal */
+        .bg-watt { background: #90e0ef; }     /* Light Cyan/Water */
+        .bg-kwh { background: #03045e; }      /* Navy */
+
+        .txt-volt { color: #0077b6; }
+        .txt-amp { color: #00b4d8; }
+        .txt-watt { color: #90e0ef; }
+        .txt-kwh { color: #03045e; }
+
+        /* Khusus Energy Card agar tampilannya berbeda */
+        .energy-display {
+            text-align: center;
+            margin-top: 30px;
+            background: rgba(0, 119, 182, 0.1);
+            border-radius: 15px;
+            padding: 20px;
+        }
+
+        .energy-value-large {
+            font-family: 'Orbitron', monospace;
+            font-size: 4rem;
+            font-weight: 700;
+            color: var(--sea-blue);
+            line-height: 1.1;
+        }
+        .energy-unit-large {
+            font-size: 1.5rem;
+            color: var(--dark-text);
+            font-family: 'Fredoka One';
+        }
+
+        footer {
+            margin-top: 40px;
+            font-size: 0.8rem;
+            color: white;
+            background: rgba(0,0,0,0.3);
+            padding: 5px 20px;
+            border-radius: 20px;
+        }
+
+        /* Karakter area dihilangkan karena tidak relevan dengan tema Ocean Dashboard */
+        .character-area { display: none !important; }
+
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Ocean Power Monitor</h1>
+        <div class="subtitle">PZEM-017 • DEEP SEA ENERGY HUB</div>
+    </header>
+
+    <div id="status" class="status-disconnected">System Status: CONNECTING...</div>
+
+    <div class="main-container">
+        <div class="dashboard">
+            
+            <div class="card" style="border-left: 5px solid #0077b6;">
+                <div class="card-header">
+                    <div>
+                        <div class="card-label">Voltage</div>
+                        <div class="jp-label">電圧 (Volt)</div>
+                    </div>
+                    <div class="icon-circle bg-volt">V</div>
+                </div>
+                <div class="chart-container">
+                    <canvas id="chart-volt"></canvas>
+                    <div class="value-container">
+                        <span id="val-volt" class="value-display txt-volt">000</span>
+                        <span class="unit-display" style="color: #0077b6;">V</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card" style="border-left: 5px solid #00b4d8;">
+                <div class="card-header">
+                    <div>
+                        <div class="card-label">Current</div>
+                        <div class="jp-label">電流 (Ampere)</div>
+                    </div>
+                    <div class="icon-circle bg-amp" style="background: #00b4d8;">A</div>
+                </div>
+                <div class="chart-container">
+                    <canvas id="chart-amp"></canvas>
+                    <div class="value-container">
+                        <span id="val-amp" class="value-display txt-amp" style="color: #00b4d8;">0.00</span>
+                        <span class="unit-display" style="color: #00b4d8;">A</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card" style="border-left: 5px solid #90e0ef;">
+                <div class="card-header">
+                    <div>
+                        <div class="card-label">Power</div>
+                        <div class="jp-label">電力 (Watt)</div>
+                    </div>
+                    <div class="icon-circle bg-watt" style="background: #90e0ef;">W</div>
+                </div>
+                <div class="chart-container">
+                    <canvas id="chart-watt"></canvas>
+                    <div class="value-container">
+                        <span id="val-watt" class="value-display txt-watt" style="color: #90e0ef;">0000</span>
+                        <span class="unit-display" style="color: #90e0ef;">W</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card" style="border-left: 5px solid #03045e;">
+                <div class="card-header">
+                    <div>
+                        <div class="card-label">Energy Total</div>
+                        <div class="jp-label">エネルギー (kWh)</div>
+                    </div>
+                    <div class="icon-circle bg-kwh" style="background: #03045e;">E</div>
+                </div>
+                <div class="energy-display">
+                    <p style="font-size: 1rem; color: var(--dark-text); margin-bottom: 5px;">Accumulated Usage:</p>
+                    <div>
+                        <span id="val-kwh" class="energy-value-large" style="color: #03045e;">000.0</span>
+                        <span class="energy-unit-large">kWh</span>
+                    </div>
+                    <p style="font-size: 0.8rem; color: #555; margin-top: 10px;">The deeper the flow, the higher the cost.</p>
+                </div>
+            </div>
+            
+        </div>
+    </div>
+
+    <footer>
+        IOT DASHBOARD PROJECT • PZEM-017
+    </footer>
+
+    <script>
+        // --- KONFIGURASI MQTT ---
+        const mqtt_broker = "broker.emqx.io";
+        const mqtt_port = 8084; 
+        const mqtt_topic = "kampus/pzem017/data";
+        const client_id = "ocean_dash_chart_" + Math.random().toString(16).substr(2, 8);
+        const client = new Paho.MQTT.Client(mqtt_broker, mqtt_port, client_id);
+
+        // --- KONFIGURASI CHARTJS ---
+        const MAX_DATA_POINTS = 10; 
+        // Warna diambil dari palet Ocean Blue
+        const colorVolt = '#0077b6';
+        const colorAmp = '#00b4d8';
+        const colorWatt = '#90e0ef'; 
+        
+        const chartConfigs = {
+            'volt': { id: 'chart-volt', color: colorVolt, label: 'Voltage (V)', data: [] },
+            'amp': { id: 'chart-amp', color: colorAmp, label: 'Current (A)', data: [] },
+            'watt': { id: 'chart-watt', color: colorWatt, label: 'Power (W)', data: [] }
+        };
+        const charts = {};
+        let timeLabels = [];
+
+        // Fungsi inisialisasi Chart
+        function initCharts() {
+            for (const key in chartConfigs) {
+                const config = chartConfigs[key];
+                const ctx = document.getElementById(config.id).getContext('2d');
+                charts[key] = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: timeLabels,
+                        datasets: [{
+                            label: config.label,
+                            data: config.data,
+                            borderColor: config.color,
+                            /* Background gradient untuk area di bawah garis */
+                            backgroundColor: (context) => {
+                                const chart = context.chart;
+                                const {ctx, chartArea} = chart;
+                                if (!chartArea) return null;
+                                return getGradient(ctx, chartArea, config.color);
+                            },
+                            tension: 0.3, // Lebih smooth seperti gelombang
+                            borderWidth: 3,
+                            fill: true,
+                            pointRadius: 4,
+                            pointBackgroundColor: 'white',
+                            pointBorderColor: config.color,
+                            pointHoverRadius: 6
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { display: false },
+                            title: { display: false }
+                        },
+                        scales: {
+                            x: {
+                                display: true,
+                                ticks: { color: 'rgba(3, 4, 94, 0.7)' },
+                                grid: { display: false }
+                            },
+                            y: {
+                                display: true,
+                                ticks: { color: 'rgba(3, 4, 94, 0.7)' },
+                                beginAtZero: false,
+                                grid: { color: 'rgba(0, 119, 182, 0.1)' }
+                            }
+                        }
+                    }
+                });
+            }
+        }
+        
+        // Helper untuk membuat gradient fill di Chart.js
+        function getGradient(ctx, chartArea, color) {
+            const gradient = ctx.createLinearGradient(0, chartArea.bottom, 0, chartArea.top);
+            gradient.addColorStop(0, color + '00'); // Transparan di bawah
+            gradient.addColorStop(0.5, color + '40'); // Sedikit warna di tengah
+            gradient.addColorStop(1, color + '60'); // Paling pekat di puncak
+            return gradient;
+        }
+
+
+        // Fungsi menambah data ke Chart
+        function addData(data) {
+            // Tambahkan label waktu jika belum ada 
+            if (timeLabels.length === chartConfigs['volt'].data.length) {
+                const now = new Date();
+                const timeString = now.toLocaleTimeString('id-ID', { second: '2-digit' });
+                timeLabels.push(timeString);
+            }
+
+            // Batasi jumlah titik data
+            if (timeLabels.length > MAX_DATA_POINTS) {
+                timeLabels.shift();
+            }
+
+            // Tambahkan data dan perbarui Chart
+            for (const key in chartConfigs) {
+                chartConfigs[key].data.push(data[key]);
+                if (chartConfigs[key].data.length > MAX_DATA_POINTS) {
+                    chartConfigs[key].data.shift();
+                }
+                charts[key].update('none'); // Gunakan 'none' untuk update yang lebih cepat
+            }
+        }
+
+        // --- LOGIKA MQTT ---
+        client.onConnectionLost = function (responseObject) {
+            console.log("Connection Lost: " + responseObject.errorMessage);
+            const statusEl = document.getElementById("status");
+            statusEl.innerHTML = "⚠ DISCONNECTED / TENGGELAM";
+            statusEl.className = "status-disconnected";
+        };
+
+        client.onMessageArrived = function (message) {
+            console.log("Data: " + message.payloadString);
+            
+            try {
+                const data = JSON.parse(message.payloadString);
+                
+                const dataValues = {
+                    volt: parseFloat(data.tegangan),
+                    amp: parseFloat(data.arus),
+                    watt: parseFloat(data.daya),
+                    kwh: parseFloat(data.energi)
+                };
+
+                // Update Nilai Display
+                updateValue("val-volt", dataValues.volt.toFixed(0));
+                updateValue("val-amp", dataValues.amp.toFixed(2));
+                updateValue("val-watt", dataValues.watt.toFixed(1));
+                updateValue("val-kwh", dataValues.kwh.toFixed(3)); 
+
+                // Update Chart
+                if (Object.keys(charts).length > 0) {
+                    addData({
+                        volt: dataValues.volt,
+                        amp: dataValues.amp,
+                        watt: dataValues.watt
+                    });
+                }
+
+            } catch (e) {
+                console.error("Error parsing JSON: ", e);
+            }
+        };
+
+        // Fungsi helper untuk animasi update angka
+        function updateValue(id, newValue) {
+            const el = document.getElementById(id);
+            if (el.innerText !== newValue) {
+                el.innerText = newValue;
+                // Efek "Splash" kecil saat angka berubah
+                el.style.transform = "scale(1.1)";
+                el.style.backgroundColor = "var(--sand-accent)";
+                setTimeout(() => {
+                    el.style.transform = "scale(1)";
+                    el.style.backgroundColor = "rgba(255, 255, 255, 0.7)";
+                }, 150);
+            }
+        }
+
+        const options = {
+            useSSL: true,
+            onSuccess: function () {
+                console.log("MQTT Connected!");
+                const statusEl = document.getElementById("status");
+                statusEl.innerHTML = "★ ONLINE / ARUS STABIL ★";
+                statusEl.className = "status-connected";
+                
+                client.subscribe(mqtt_topic);
+            },
+            onFailure: function (message) {
+                console.log("Connection Failed: " + message.errorMessage);
+                const statusEl = document.getElementById("status");
+                statusEl.innerHTML = "⚠ CONNECTION FAILED";
+                statusEl.className = "status-disconnected";
+            }
+        };
+
+        // Inisialisasi Chart saat halaman dimuat
+        document.addEventListener('DOMContentLoaded', () => {
+            initCharts();
+            console.log("Connecting to MQTT...");
+            client.connect(options);
+        });
+
+    </script>
+</body>
+</html>
